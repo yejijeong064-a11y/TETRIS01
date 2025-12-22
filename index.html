@@ -1,293 +1,57 @@
-<!DOCTYPE html>
-<html lang="ko">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
-    <title>Neon Mobile Tetris</title>
-    <style>
-        /* [CSS] 디자인 설정 */
-        :root {
-            --primary: #00f2ff;
-            --secondary: #7000ff;
-            --bg: #0a0a12;
-        }
+import random
 
-        body {
-            background-color: var(--bg);
-            color: white;
-            font-family: 'Courier New', Courier, monospace;
-            margin: 0;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            height: 100vh;
-            overflow: hidden;
-            touch-action: none; /* 브라우저 기본 제스처 방지 */
-        }
+def generate_secret_number():
+    """중복되지 않는 3자리 숫자를 생성합니다."""
+    numbers = list(range(1, 10))
+    random.shuffle(numbers)
+    return numbers[:3]
 
-        #game-info {
-            display: flex;
-            justify-content: space-between;
-            width: 240px;
-            margin-bottom: 10px;
-            font-size: 1.2rem;
-            font-weight: bold;
-            text-shadow: 0 0 5px var(--primary);
-        }
-
-        #canvas-container {
-            position: relative;
-            border: 3px solid var(--secondary);
-            box-shadow: 0 0 15px var(--secondary);
-            background: #000;
-        }
-
-        canvas {
-            display: block;
-        }
-
-        #controls-guide {
-            margin-top: 20px;
-            color: #666;
-            font-size: 0.8rem;
-            text-align: center;
-            line-height: 1.5;
-        }
-
-        .highlight { color: var(--primary); }
-    </style>
-</head>
-<body>
-
-    <div id="game-info">
-        <div>SCORE</div>
-        <div id="score">0</div>
-    </div>
-
-    <div id="canvas-container">
-        <canvas id="tetris" width="240" height="400"></canvas>
-    </div>
-
-    <div id="controls-guide">
-        <span class="highlight">TAP</span> TO ROTATE<br>
-        <span class="highlight">SWIPE</span> LEFT/RIGHT/DOWN
-    </div>
-
-    <script>
-        /* [JS] 게임 로직 */
-        const canvas = document.getElementById('tetris');
-        const context = canvas.getContext('2d');
-        const scoreElement = document.getElementById('score');
-
-        // 캔버스 배율 조정 (1단위 = 20px)
-        context.scale(20, 20);
-
-        // 1. 블록 조각 데이터
-        function createPiece(type) {
-            if (type === 'I') return [[0,1,0,0],[0,1,0,0],[0,1,0,0],[0,1,0,0]];
-            if (type === 'L') return [[0,2,0],[0,2,0],[0,2,2]];
-            if (type === 'J') return [[0,3,0],[0,3,0],[3,3,0]];
-            if (type === 'O') return [[4,4],[4,4]];
-            if (type === 'Z') return [[5,5,0],[0,5,5],[0,0,0]];
-            if (type === 'S') return [[0,6,6],[6,6,0],[0,0,0]];
-            if (type === 'T') return [[0,7,0],[7,7,7],[0,0,0]];
-        }
-
-        // 2. 색상 팔레트
-        const colors = [
-            null,
-            '#00f2ff', // I (Cyan)
-            '#ff8e0d', // L (Orange)
-            '#3877ff', // J (Blue)
-            '#ffe138', // O (Yellow)
-            '#ff0d72', // Z (Red)
-            '#0dff72', // S (Green)
-            '#f538ff'  // T (Purple)
-        ];
-
-        // 3. 게임 엔진 변수
-        const arena = createMatrix(12, 20);
-        const player = { pos: {x: 0, y: 0}, matrix: null, score: 0 };
-
-        function createMatrix(w, h) {
-            const matrix = [];
-            while (h--) matrix.push(new Array(w).fill(0));
-            return matrix;
-        }
-
-        // 4. 충돌 및 그리기 로직
-        function draw() {
-            context.fillStyle = '#000';
-            context.fillRect(0, 0, canvas.width, canvas.height);
-            drawMatrix(arena, {x: 0, y: 0});
-            drawMatrix(player.matrix, player.pos);
-        }
-
-        function drawMatrix(matrix, offset) {
-            matrix.forEach((row, y) => {
-                row.forEach((value, x) => {
-                    if (value !== 0) {
-                        context.fillStyle = colors[value];
-                        context.fillRect(x + offset.x, y + offset.y, 1, 1);
-                        context.lineWidth = 0.05;
-                        context.strokeStyle = 'rgba(255,255,255,0.3)';
-                        context.strokeRect(x + offset.x, y + offset.y, 1, 1);
-                    }
-                });
-            });
-        }
-
-        function collide(arena, player) {
-            const [m, o] = [player.matrix, player.pos];
-            for (let y = 0; y < m.length; ++y) {
-                for (let x = 0; x < m[y].length; ++x) {
-                    if (m[y][x] !== 0 && (arena[y + o.y] && arena[y + o.y][x + o.x]) !== 0) return true;
-                }
-            }
-            return false;
-        }
-
-        function merge(arena, player) {
-            player.matrix.forEach((row, y) => {
-                row.forEach((value, x) => {
-                    if (value !== 0) arena[y + player.pos.y][x + player.pos.x] = value;
-                });
-            });
-        }
-
-        function arenaSweep() {
-            let rowCount = 1;
-            outer: for (let y = arena.length - 1; y > 0; --y) {
-                for (let x = 0; x < arena[y].length; ++x) {
-                    if (arena[y][x] === 0) continue outer;
-                }
-                const row = arena.splice(y, 1)[0].fill(0);
-                arena.unshift(row);
-                ++y;
-                player.score += rowCount * 10;
-                rowCount *= 2;
-            }
-            scoreElement.innerText = player.score;
-        }
-
-        // 5. 플레이어 동작
-        function playerDrop() {
-            player.pos.y++;
-            if (collide(arena, player)) {
-                player.pos.y--;
-                merge(arena, player);
-                playerReset();
-                arenaSweep();
-            }
-            dropCounter = 0;
-        }
-
-        function playerMove(dir) {
-            player.pos.x += dir;
-            if (collide(arena, player)) player.pos.x -= dir;
-        }
-
-        function playerRotate() {
-            const pos = player.pos.x;
-            let offset = 1;
-            // 회전 로직
-            for (let y = 0; y < player.matrix.length; ++y) {
-                for (let x = 0; x < y; ++x) {
-                    [player.matrix[x][y], player.matrix[y][x]] = [player.matrix[y][x], player.matrix[x][y]];
-                }
-            }
-            player.matrix.forEach(row => row.reverse());
+def get_score(secret, guess):
+    """스트라이크와 볼 점수를 계산합니다."""
+    strikes = 0
+    balls = 0
+    
+    for i in range(3):
+        if guess[i] == secret[i]:
+            strikes += 1
+        elif guess[i] in secret:
+            balls += 1
             
-            // 벽 충돌 방지 (Wall Kick)
-            while (collide(arena, player)) {
-                player.pos.x += offset;
-                offset = -(offset + (offset > 0 ? 1 : -1));
-                if (offset > player.matrix[0].length) {
-                    // 회전 원복
-                    player.matrix.forEach(row => row.reverse());
-                    for (let y = 0; y < player.matrix.length; ++y) {
-                        for (let x = 0; x < y; ++x) {
-                            [player.matrix[x][y], player.matrix[y][x]] = [player.matrix[y][x], player.matrix[x][y]];
-                        }
-                    }
-                    player.pos.x = pos;
-                    return;
-                }
-            }
-        }
+    return strikes, balls
 
-        function playerReset() {
-            const pieces = 'ILJOTSZ';
-            player.matrix = createPiece(pieces[pieces.length * Math.random() | 0]);
-            player.pos.y = 0;
-            player.pos.x = (arena[0].length / 2 | 0) - (player.matrix[0].length / 2 | 0);
-            if (collide(arena, player)) {
-                arena.forEach(row => row.fill(0));
-                player.score = 0;
-                scoreElement.innerText = 0;
-            }
-        }
+def main():
+    print("[숫자 야구 게임에 오신 것을 환영합니다!]")
+    print("1부터 9까지의 서로 다른 숫자 3개를 맞혀보세요.")
+    
+    secret_number = generate_secret_number()
+    attempts = 0
+    
+    while True:
+        user_input = input("\n숫자 3자리를 입력하세요 (예: 123) / 종료(q): ").strip()
+        
+        if user_input.lower() == 'q':
+            print(f"정답은 {secret_number}였습니다. 종료합니다.")
+            break
+            
+        if not user_input.isdigit() or len(user_input) != 3:
+            print("❌ 올바른 3자리 숫자를 입력해주세요.")
+            continue
+        
+        guess = [int(n) for n in user_input]
+        if len(set(guess)) != 3:
+            print("❌ 중복되지 않은 숫자를 입력해주세요.")
+            continue
+            
+        attempts += 1
+        strikes, balls = get_score(secret_number, guess)
+        
+        if strikes == 3:
+            print(f"🎉 축하합니다! {attempts}번 만에 정답을 맞혔습니다!")
+            break
+        elif strikes == 0 and balls == 0:
+            print("📢 결과: OUT!")
+        else:
+            print(f"📢 결과: {strikes} Strike, {balls} Ball")
 
-        // 6. 업데이트 루프
-        let dropCounter = 0;
-        let dropInterval = 800;
-        let lastTime = 0;
-
-        function update(time = 0) {
-            const deltaTime = time - lastTime;
-            lastTime = time;
-            dropCounter += deltaTime;
-            if (dropCounter > dropInterval) playerDrop();
-            draw();
-            requestAnimationFrame(update);
-        }
-
-        // 7. 터치 및 제스처 조작
-        let tsX = 0;
-        let tsY = 0;
-        let isMoved = false;
-
-        document.addEventListener('touchstart', e => {
-            tsX = e.touches[0].clientX;
-            tsY = e.touches[0].clientY;
-            isMoved = false;
-        }, {passive: false});
-
-        document.addEventListener('touchmove', e => {
-            if (!tsX || !tsY) return;
-            let teX = e.touches[0].clientX;
-            let teY = e.touches[0].clientY;
-            let dx = teX - tsX;
-            let dy = teY - tsY;
-
-            if (Math.abs(dx) > 30) {
-                playerMove(dx > 0 ? 1 : -1);
-                tsX = teX; 
-                isMoved = true;
-            } else if (dy > 40) {
-                playerDrop();
-                tsY = teY;
-                isMoved = true;
-            }
-            e.preventDefault();
-        }, {passive: false});
-
-        document.addEventListener('touchend', () => {
-            if (!isMoved) playerRotate();
-            tsX = 0; tsY = 0;
-        });
-
-        // PC 조작
-        document.addEventListener('keydown', e => {
-            if (e.keyCode === 37) playerMove(-1);
-            else if (e.keyCode === 39) playerMove(1);
-            else if (e.keyCode === 40) playerDrop();
-            else if (e.keyCode === 38) playerRotate();
-        });
-
-        playerReset();
-        update();
-    </script>
-</body>
-</html>
+if __name__ == "__main__":
+    main()
